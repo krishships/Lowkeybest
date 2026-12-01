@@ -96,3 +96,93 @@ dictionary at the top of `terrain.gd` (`hills_amp`, `ridge_amp`, `mask_lo/hi`,
 `rim_boost`, `rim_start`, `rim_lift`). Changing terrain shape changes how many
 slope bands exist, so re-run the tests after touching it — `flat_pct ≥ 30` is the
 guard against generating a world you cannot walk across.
+
+---
+
+# Combat and traversal rules
+
+Added in round 3. Each rule names the code that enforces it and the test that
+proves it (`tools/tests/run_combat_tests.gd`).
+
+## 8. Telegraph before damage
+
+Every attack must sit in `WINDUP` for at least **0.4 s** before it can hurt you —
+rusher 0.45 s, tank 0.70 s, sniper 0.60 s, support 0.50 s. Damage fires exactly
+once, on the frame the state becomes `ATTACK`, and only if you are still inside
+reach.
+
+- `EnemyBrain.update()` sets `attack_pending` for one frame only.
+- `EnemyBody` shows a ring that grows through the windup, so the telegraph is
+  visible, not just implied.
+
+Asserted: the shortest windup across all archetypes is ≥ 0.4 s; no damage lands
+during the telegraph; a single attack produces exactly one damage frame.
+
+## 9. Attack tokens (no pile-ons)
+
+`TokenPool` grants at most **2** concurrent attackers. An enemy that wants to
+attack but cannot get a token enters `CIRCLE` and strafes instead of queueing.
+
+Asserted: with 12 enemies in range for 4 seconds, the pool never exceeds 2
+holders, and tokens are released on `RECOVER`/`STAGGER` so the queue keeps moving.
+
+## 10. No instant turns
+
+Facing is rate-limited to **240°/s**. An enemy cannot whip round to hit you the
+frame you step behind it.
+
+Asserted: a target 22° off-axis turns at most 4° in a single 60 Hz frame.
+
+## 11. Perception: cone, line of sight, hearing
+
+- **Vision**: 35° either side of facing (`VISION_COS = 0.819`), up to the
+  archetype's vision range (18–30 m), and only with heightfield line of sight.
+- **Hearing**: a separate radius (7–10 m) that ignores walls, so an enemy reacts
+  to footsteps through a ridge it cannot see over.
+- **Memory**: losing sight starts a 3 s memory, then `INVESTIGATE` walks to the
+  last known position for 2.5 s, then `IDLE`.
+
+Asserted: seen in front / not seen behind; heard through no-LOS starts an
+investigation that remembers the position; losing sight transitions to
+investigate; investigating gives up after the timeout.
+
+## 12. Distinct archetypes
+
+Four roles with different health, speed, range, cooldown and behaviour:
+`rusher`, `tank` (blocks 65% from the front), `sniper` (18 m reach, retreats
+inside 6 m), `support` (heals 12 HP to allies within 8 m).
+
+Asserted: four archetypes, distinct speeds and health, at least one ranged and
+one healing; the sniper retreats when closed on; the support heals a wounded
+ally in range and nobody when the list is empty.
+
+## 13. Player damage model
+
+100 HP, 0.8 s i-frames after a hit, knockback on hit, death at 0.
+
+Asserted: first hit lands, second is blocked by i-frames, hits land again once
+they expire, the player dies at zero.
+
+## 14. Attack arc
+
+Melee hits only what is in front (≈72° either side) within 3 m, and the hit
+resolves mid-swing rather than on the keypress.
+
+Asserted: in-front hits, behind misses, out-of-reach misses.
+
+## 15. Stamina and traversal
+
+| Action | Cost |
+|---|---|
+| Sprint | 12/s |
+| Climb | 15/s |
+| Glide | 8/s |
+| Regen | 18/s after a 0.5 s pause |
+
+Climbing requires a slope of **35° or more** (the same threshold that marks
+cliffs in the world rules), gliding clamps the fall to **2.5 m/s**, and both
+require stamina above zero.
+
+Asserted: sprint drains, idle regenerates, gentle slopes are not climbable,
+cliffs are, zero stamina blocks climbing, glide needs to be airborne and falling,
+and glide clamps a 20 m/s fall to 2.5 m/s.

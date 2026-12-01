@@ -13,7 +13,11 @@ var world_root: Node3D
 var player: CharacterBody3D
 var hud: CanvasLayer
 var info: Label
+var stats_label: Label
 var hint: Label
+var enemies: Array = []
+var enemy_pool: TokenPool
+var respawn_timer := 0.0
 var gen_ms := 0
 
 func _ready() -> void:
@@ -74,10 +78,15 @@ func _build_hud() -> void:
 	info.add_theme_color_override("font_color", Color(0.92, 0.90, 0.82))
 	hud.add_child(info)
 
+	stats_label = Label.new()
+	stats_label.position = Vector2(26, 214)
+	stats_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
+	hud.add_child(stats_label)
+
 	hint = Label.new()
 	hint.position = Vector2(26, 500)
 	hint.add_theme_color_override("font_color", Color(0.80, 0.78, 0.70))
-	hint.text = "WASD move   Shift sprint   Space jump   mouse look   R new world   F1 rules"
+	hint.text = "WASD move   Shift sprint   Space jump/glide   push into cliffs to climb   J / click attack   R new world   F1 help"
 	hud.add_child(hint)
 
 func generate(s: int) -> void:
@@ -95,13 +104,54 @@ func generate(s: int) -> void:
 	_build_terrain_mesh()
 	PropFactory.build_scatter(world_root, placer.props)
 	PropFactory.build_hero(world_root, placer)
+	_spawn_enemies()
 
 	var hub: Dictionary = placer.hubs[0] if not placer.hubs.is_empty() else {"pos": Vector2.ZERO}
 	var spawn := Vector3(hub["pos"].x, terrain.height_at(hub["pos"].x, hub["pos"].y) + 2.0, hub["pos"].y)
+	player.terrain = terrain
 	player.teleport_to(spawn)
 
 	gen_ms = Time.get_ticks_msec() - t0
 	_update_hud()
+
+func _spawn_enemies() -> void:
+	enemies.clear()
+	enemy_pool = TokenPool.new()
+	enemy_pool.max_tokens = 2
+	var roles := ["rusher", "tank", "sniper", "support"]
+	var eid := 0
+	for camp in placer.camps:
+		var count := 2 if eid % 2 == 0 else 1
+		for k in range(count):
+			var body := EnemyBody.new()
+			var ang := float(eid) * 2.1 + float(k) * 1.7
+			var ex: float = camp["pos"].x + cos(ang) * 3.0
+			var ez: float = camp["pos"].y + sin(ang) * 3.0
+			body.setup(eid, roles[eid % roles.size()], enemy_pool, terrain, player, world_seed)
+			body.add_to_group("enemies")
+			world_root.add_child(body)
+			body.global_position = Vector3(ex, terrain.height_at(ex, ez) + 1.2, ez)
+			enemies.append(body)
+			eid += 1
+
+func _process(delta: float) -> void:
+	if stats_label == null or player == null:
+		return
+	var alive := 0
+	for e in enemies:
+		if is_instance_valid(e) and e.brain and e.brain.alive:
+			alive += 1
+	stats_label.text = "HEALTH %d/%d   STAMINA %d/%d   ENEMIES %d/%d   %s" % [
+		int(player.stats.health), int(PlayerStats.MAX_HEALTH),
+		int(player.stats.stamina), int(PlayerStats.MAX_STAMINA),
+		alive, enemies.size(),
+		"GLIDING" if player.gliding else ("CLIMBING" if player.climbing else ("SPRINT" if player.sprinting else ""))]
+	if player.dead:
+		respawn_timer += delta
+		if respawn_timer > 2.0:
+			respawn_timer = 0.0
+			var hub: Dictionary = placer.hubs[0]
+			player.teleport_to(Vector3(hub["pos"].x, terrain.height_at(hub["pos"].x, hub["pos"].y) + 2.0, hub["pos"].y))
 
 func _update_hud() -> void:
 	var r: Dictionary = placer.report

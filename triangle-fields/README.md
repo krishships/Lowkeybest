@@ -1,9 +1,9 @@
 # Triangle Fields
 
-A Godot 4.5 project that generates a Breath of the Wild–style open world and
+A Godot 4.5 project that generates a Breath of the Wild–style open world,
 enforces the rules Nintendo described at CEDEC 2017 — triangle sightlines,
-"gravity" hubs, slope biomes — plus the constraint rules that stop procedural
-placement from producing floating props and blocked paths.
+"gravity" hubs, slope biomes — and fills it with enemies you can fight and
+terrain you can climb and glide over.
 
 No editor needed to build, test or export it: everything runs headless.
 
@@ -17,13 +17,15 @@ clusters.*
 
 ```bash
 godot --path .                 # play
-godot --headless --path . --script res://tools/tests/run_tests.gd    # 30 rule checks
+godot --headless --path . --script res://tools/tests/run_tests.gd         # 30 world-rule checks
+godot --headless --path . --script res://tools/tests/run_combat_tests.gd  # 43 combat/traversal checks
 godot --headless --path . --script res://tools/export_map.gd         # dump logs/world.json
 python3 tools/render_map.py logs/world.json docs/map.png             # draw the map
 ```
 
-Controls: **WASD** move, **Shift** sprint, **Space** jump, mouse look,
-**R** regenerate with a new seed, **F1** toggle the controls hint,
+Controls: **WASD** move, **Shift** sprint (costs stamina), **Space** jump, hold
+**Space** while falling to glide, push into a cliff to climb, **J** or **left
+click** to attack, mouse look, **R** regenerate with a new seed, **F1** hint,
 **Esc** release the mouse.
 
 If you are in a sandbox or CI where `~/.local` is not writable, point the XDG
@@ -52,6 +54,37 @@ export XDG_CACHE_HOME=$PWD/.tmp-godot-cache
 
 Every one of those numbers is a constant at the top of `src/world/placer.gd`.
 
+## Enemies and combat
+
+Enemies spawn at the camps the placer picked — two per camp, rotating through
+four archetypes so a fight is never the same enemy reskinned.
+
+| Archetype | Behaviour |
+|---|---|
+| **Rusher** | fast, low health, closes and swings on a 1.2 s cooldown |
+| **Tank** | slow, 70 HP, blocks 65% of damage from the front, weak from behind |
+| **Sniper** | 18 m reach, retreats when you get within 6 m |
+| **Support** | heals wounded allies within 8 m instead of fighting |
+
+Every enemy runs the same state machine — `idle → investigate → pursue → windup
+→ attack → recover`, plus `circle`, `stagger` and `retreat` — with three rules
+enforced by tests:
+
+- **Telegraph first.** No damage lands during the windup; every archetype
+  telegraphs for at least 0.4 s, shown by a ring that grows as the attack charges.
+- **Attack tokens.** At most 2 enemies may attack at once; the rest circle. No
+  five-way pile-on.
+- **No snapping.** Turning is capped at 240°/s, so an enemy cannot whip 180°
+  to hit you.
+
+Perception is a 35° vision cone plus heightfield line of sight, and a separate
+hearing radius that ignores walls — lose line of sight and they walk to your last
+known position, look around for 2.5 s, then give up.
+
+Traversal: stamina drains on sprint (12/s), climb (15/s) and glide (8/s), and
+regenerates at 18/s after half a second. Climbing only works on slopes of 35° or
+steeper, gliding clamps the fall to 2.5 m/s, and both stop when stamina hits zero.
+
 ## Layout
 
 ```
@@ -60,8 +93,13 @@ src/world/terrain.gd       heightfield, slopes, normals, heightfield line-of-sig
 src/world/placer.gd        the rules: hubs, roads, triangles, POIs, clusters, clear zones
 src/world/props.gd         MultiMesh scatter + hero props (shrines, towers, camps)
 src/world/world.gd         scene assembly, terrain mesh, collision, HUD, regenerate
-src/player/player.gd       third-person walker
-tools/tests/run_tests.gd   the 30 assertions
+src/player/player.gd       third-person walker, combat and traversal
+src/player/player_stats.gd health, stamina, climb/glide rules (engine-free)
+src/enemies/enemy_brain.gd the FSM, archetypes and perception contract
+src/enemies/enemy_body.gd  vision cone, line of sight, motion, telegraph ring
+src/enemies/token_pool.gd  at most N attackers at once
+tools/tests/run_tests.gd         the 30 world assertions
+tools/tests/run_combat_tests.gd  the 43 combat and traversal assertions
 tools/export_map.gd        world -> JSON
 tools/render_map.py        JSON -> PNG
 docs/RULES.md              each BotW rule, mapped to the code that enforces it
@@ -75,7 +113,8 @@ including determinism (same seed, same world) and that a different seed makes a
 different one. Current state:
 
 ```
-30/30 checks passed
+30/30 world checks passed
+43/43 combat and traversal checks passed
 ```
 
 It also writes `logs/test.json` for CI.
@@ -85,4 +124,7 @@ It also writes `logs/test.json` for CI.
 - Terrain is a heightfield: no overhangs, caves or bridges.
 - Roads are grid paths, not splines — they look stepped at close range.
 - Props are untextured primitives; this is a layout tool, not an art pass.
-- Generation takes ~2.4 s for a 512 m world at 129² (single-threaded GDScript).
+- Generation takes ~2.5–4 s for a 512 m world at 129² (single-threaded GDScript).
+- Enemies are capsules with no animation or audio; the sniper's attack is a
+  hitscan at range, not a projectile.
+- No death animation or respawn flow beyond a 2 s reset to the first hub.
