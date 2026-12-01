@@ -17,10 +17,10 @@ Poisson clusters and clear-zone buffers.
 
 ## Knowledge
 
-- [triangle-fields/docs/REPOS.md](triangle-fields/docs/REPOS.md) — 18 reference
-  repositories checked one by one: what each teaches about procedural placement,
-  agent skills, headless Godot workflows and MCP servers, and what was actually
-  used here.
+- [triangle-fields/docs/REPOS.md](triangle-fields/docs/REPOS.md) — **36 reference
+  repositories checked one by one** (two rounds): procedural placement, agent
+  skills, headless Godot workflows, MCP servers, boss AI, enemy FSMs, game feel
+  and asset pipelines. Each entry says what it teaches and whether it was used.
 - [triangle-fields/AGENTS.md](triangle-fields/AGENTS.md) — the headless
   build/test/render pipeline for working on it with an AI agent.
 
