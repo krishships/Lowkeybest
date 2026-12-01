@@ -6,6 +6,8 @@ class_name EnemyBody
 
 const BRAIN := preload("res://src/enemies/enemy_brain.gd")
 
+signal fired(from: Vector3, at: Vector3)
+
 var brain
 var terrain: TerrainGen
 var player: CharacterBody3D
@@ -55,11 +57,17 @@ func setup(p_id: int, p_arch: String, p_pool, p_terrain: TerrainGen, p_player: C
 	add_child(telegraph)
 
 func _physics_process(delta: float) -> void:
-	if brain == null or not brain.alive:
-		if mesh_node:
-			mesh_node.visible = false
+	if brain == null:
+		return
+	if not brain.alive:
+		# death: tip over and sink instead of blinking out
 		if telegraph:
 			telegraph.visible = false
+		if mesh_node and mesh_node.visible:
+			mesh_node.rotation.z = lerpf(mesh_node.rotation.z, PI * 0.5, delta * 6.0)
+			mesh_node.position.y = maxf(0.2, mesh_node.position.y - delta * 0.8)
+			if mesh_node.position.y <= 0.25:
+				mesh_node.visible = false
 		return
 
 	var self_pos := global_position
@@ -104,6 +112,10 @@ func _physics_process(delta: float) -> void:
 	if terrain and global_position.y < terrain.height_at(global_position.x, global_position.z) - 3.0:
 		global_position.y = terrain.height_at(global_position.x, global_position.z) + 1.0
 
+	if mesh_node and brain.alive:
+		mesh_node.position.y = 0.85 + sin(Time.get_ticks_msec() * 0.004 + float(brain.id)) * 0.05
+		if brain.state == BRAIN.S.WINDUP:
+			mesh_node.position.y += 0.12 * clampf(brain.state_time / maxf(float(brain.p["windup"]), 0.01), 0.0, 1.0)
 	if mesh_node and brain.facing.length() > 0.1:
 		var look := Vector3(brain.facing.x, 0.0, brain.facing.z)
 		if look.length() > 0.01:
@@ -118,9 +130,12 @@ func _physics_process(delta: float) -> void:
 	# damage lands once, after the telegraph, and only if the player is still there
 	if brain.attack_pending and player:
 		var dmg: float = float(brain.p["damage"])
-		var reach: float = float(brain.p["range"]) + 0.6
-		var flat_dist := Vector2(global_position.x - player.global_position.x,
-			global_position.z - player.global_position.z).length()
-		if flat_dist <= reach:
-			if player.has_method("receive_hit"):
+		if bool(brain.p["ranged"]):
+			# a real projectile with travel time, so it can be dodged
+			fired.emit(global_position + Vector3(0, 1.2, 0), player.global_position)
+		else:
+			var reach: float = float(brain.p["range"]) + 0.6
+			var flat_dist := Vector2(global_position.x - player.global_position.x,
+				global_position.z - player.global_position.z).length()
+			if flat_dist <= reach and player.has_method("receive_hit"):
 				player.receive_hit(dmg, (player.global_position - global_position).normalized())

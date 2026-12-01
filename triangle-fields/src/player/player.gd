@@ -5,6 +5,8 @@ extends CharacterBody3D
 ## mouse look. Climb by pushing into a cliff while you have stamina.
 
 signal died
+signal attacked
+signal hurt
 
 const SPEED := 7.5
 const SPRINT := 14.0
@@ -74,6 +76,7 @@ func start_attack() -> void:
 	attack_timer = ATTACK_TIME
 	attack_hit_done = false
 	swinging = true
+	attacked.emit()
 
 func receive_hit(amount: float, from_dir: Vector3) -> bool:
 	if dead:
@@ -82,6 +85,7 @@ func receive_hit(amount: float, from_dir: Vector3) -> bool:
 		return false
 	velocity += Vector3(from_dir.x, 0.0, from_dir.z).normalized() * 6.0
 	velocity.y = maxf(velocity.y, 3.0)
+	hurt.emit()
 	if not stats.alive():
 		dead = true
 		emit_signal("died")

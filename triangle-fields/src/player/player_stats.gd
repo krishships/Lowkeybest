@@ -18,6 +18,8 @@ const ATTACK_DAMAGE := 22.0
 const ATTACK_RANGE := 3.0
 const ATTACK_ARC_COS := 0.30    # ~72 degrees either side
 
+var max_health := MAX_HEALTH
+var max_stamina := MAX_STAMINA
 var health := MAX_HEALTH
 var stamina := MAX_STAMINA
 var invuln := 0.0
@@ -25,8 +27,8 @@ var regen_delay := 0.0
 var last_drain := 0.0
 
 func reset() -> void:
-	health = MAX_HEALTH
-	stamina = MAX_STAMINA
+	health = max_health
+	stamina = max_stamina
 	invuln = 0.0
 	regen_delay = 0.0
 
@@ -61,7 +63,7 @@ func tick(dt: float, draining: float) -> void:
 	else:
 		regen_delay = maxf(0.0, regen_delay - dt)
 		if regen_delay <= 0.0:
-			stamina = minf(MAX_STAMINA, stamina + REGEN_RATE * dt)
+			stamina = minf(max_stamina, stamina + REGEN_RATE * dt)
 
 func can_climb(slope_deg: float) -> bool:
 	return slope_deg >= CLIMB_MIN_SLOPE and stamina > 0.0
@@ -83,7 +85,15 @@ func in_attack_arc(from_pos: Vector3, facing: Vector3, target_pos: Vector3) -> b
 	return flat.dot(to_target.normalized()) >= ATTACK_ARC_COS
 
 func health_fraction() -> float:
-	return health / MAX_HEALTH
+	return health / maxf(1.0, max_health)
 
 func stamina_fraction() -> float:
-	return stamina / MAX_STAMINA
+	return stamina / maxf(1.0, max_stamina)
+
+func upgrade_health(amount: float) -> void:
+	max_health += amount
+	health = minf(max_health, health + amount)
+
+func upgrade_stamina(amount: float) -> void:
+	max_stamina += amount
+	stamina = minf(max_stamina, stamina + amount)

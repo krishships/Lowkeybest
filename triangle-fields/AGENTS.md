@@ -14,9 +14,11 @@ mkdir -p .tmp-godot-data .tmp-godot-config .tmp-godot-cache
 godot --headless --import --path .                                   # refresh class cache
 godot --headless --path . --script res://tools/tests/run_tests.gd         # world rules
 godot --headless --path . --script res://tools/tests/run_combat_tests.gd  # combat + traversal
+godot --headless --path . --script res://tools/tests/run_systems_tests.gd # shrines, quest, audio
 godot --headless --path . --quit-after 90                            # scene boots clean
 godot --headless --path . --script res://tools/export_map.gd         # world -> JSON
 python3 tools/render_map.py logs/world.json docs/map.png             # JSON -> PNG
+python3 tools/gen_audio.py                                           # regenerate the WAVs
 ```
 
 `run_tests.gd` exits non-zero on failure and writes `logs/test.json`.
@@ -54,5 +56,6 @@ python3 tools/render_map.py logs/world.json docs/map.png             # JSON -> P
 - `src/player/player_stats.gd` — health/stamina/climb/glide rules
 - `tools/tests/run_tests.gd` — 30 world assertions
 - `tools/tests/run_combat_tests.gd` — 43 combat assertions
+- `tools/tests/run_systems_tests.gd` — 36 content/streaming/audio assertions
 - `docs/RULES.md` — rule → code map
 - `docs/REPOS.md` — what the reference repos taught

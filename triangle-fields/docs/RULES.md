@@ -186,3 +186,50 @@ require stamina above zero.
 Asserted: sprint drains, idle regenerates, gentle slopes are not climbable,
 cliffs are, zero stamina blocks climbing, glide needs to be airborne and falling,
 and glide clamps a 20 m/s fall to 2.5 m/s.
+
+---
+
+# Round 4: content, streaming, audio
+
+## 16. Shrine trials
+
+A shrine is `dormant → active → complete`. Walking inside the 9 m radius starts
+the trial and spawns three enemies; each kill registers while active; the third
+completes it and pays **+10 max stamina**, once.
+
+Asserted: dormant shrines ignore a distant player and do not count kills;
+activation is idempotent; one kill does not complete a three-kill trial.
+
+## 17. Quest
+
+`offered → active → done`. Walking within 8 m of the NPC accepts it, five kills
+complete it, and the payout (**+20 max health**) can only be claimed once.
+
+Asserted: cannot complete before accepting, accepts once, tracks partial
+progress, completes at the target, pays out once.
+
+## 18. Projectiles
+
+The sniper fires a real projectile at 26 m/s instead of dealing instant damage.
+At its 18 m reach that is 0.69 s of flight — enough to see it and step aside.
+
+Asserted: launches toward the target, travels over time, hits a stationary
+target, is dodged by a 4 m sidestep, and expires after 3 s instead of flying on.
+
+## 19. Chunk streaming
+
+`ChunkStreamer` keeps props within 190 m of the player as instances and drops the
+rest, refreshing every 40 m of movement. The generator is untouched; only what
+is drawn changes.
+
+Asserted: nearby props are kept, distant ones dropped, moving changes the loaded
+chunk set, and the selection is deterministic.
+
+## 20. Audio and animation
+
+- `tools/gen_audio.py` writes seven deterministic WAVs into `assets/audio/`.
+- `Sfx` pools ten `AudioStreamPlayer`s and randomises pitch ±7% per shot.
+- Animation is procedural: bob, windup lean, death tip-and-sink, growing
+  telegraph ring.
+
+Asserted: all seven files exist on disk and import as playable resources.

@@ -18,6 +18,17 @@ var hint: Label
 var enemies: Array = []
 var enemy_pool: TokenPool
 var respawn_timer := 0.0
+var sfx: Sfx
+var shrines: Array = []
+var quest: QuestModel
+var streamer := ChunkStreamer.new()
+var projectiles: Array = []
+var last_stream_pos := Vector3(99999, 0, 99999)
+var prev_alive := 0
+var kills := 0
+var deaths := 0
+var npc_pos := Vector3.ZERO
+var now_t := 0.0
 var gen_ms := 0
 
 func _ready() -> void:
@@ -29,6 +40,12 @@ func _ready() -> void:
 	player = PlayerScript.new()
 	player.name = "Player"
 	add_child(player)
+
+	sfx = Sfx.new()
+	add_child(sfx)
+	player.attacked.connect(func(): sfx.play("swing"))
+	player.hurt.connect(func(): sfx.play("hurt"))
+	player.died.connect(_on_player_died)
 
 	_build_hud()
 	generate(world_seed)
@@ -102,7 +119,6 @@ func generate(s: int) -> void:
 	placer.run(terrain, s)
 
 	_build_terrain_mesh()
-	PropFactory.build_scatter(world_root, placer.props)
 	PropFactory.build_hero(world_root, placer)
 	_spawn_enemies()
 
@@ -110,6 +126,15 @@ func generate(s: int) -> void:
 	var spawn := Vector3(hub["pos"].x, terrain.height_at(hub["pos"].x, hub["pos"].y) + 2.0, hub["pos"].y)
 	player.terrain = terrain
 	player.teleport_to(spawn)
+
+	_setup_shrines()
+	_setup_quest()
+	last_stream_pos = Vector3(99999, 0, 99999)
+	_refresh_stream(true)
+	prev_alive = _alive_enemies()
+	kills = 0
+	deaths = 0
+	projectiles.clear()
 
 	gen_ms = Time.get_ticks_msec() - t0
 	_update_hud()
@@ -131,21 +156,154 @@ func _spawn_enemies() -> void:
 			body.add_to_group("enemies")
 			world_root.add_child(body)
 			body.global_position = Vector3(ex, terrain.height_at(ex, ez) + 1.2, ez)
+			body.fired.connect(_on_enemy_fired)
 			enemies.append(body)
 			eid += 1
+
+func _alive_enemies() -> int:
+	var n := 0
+	for e in enemies:
+		if is_instance_valid(e) and e.brain and e.brain.alive:
+			n += 1
+	return n
+
+func _setup_shrines() -> void:
+	shrines.clear()
+	for s in placer.shrines:
+		shrines.append(ShrineTrial.new(s["pos"], 3))
+
+func _setup_quest() -> void:
+	quest = QuestModel.new()
+	quest.target_kills = 5
+	var hub: Dictionary = placer.hubs[0]
+	npc_pos = Vector3(hub["pos"].x + 7.0, 0.0, hub["pos"].y + 5.0)
+	npc_pos.y = terrain.height_at(npc_pos.x, npc_pos.z)
+	var npc := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.4
+	mesh.height = 1.8
+	npc.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.85, 0.55)
+	npc.material_override = mat
+	npc.position = npc_pos + Vector3(0, 0.9, 0)
+	npc.name = "QuestNPC"
+	world_root.add_child(npc)
+
+## Chunk streaming: only props within the radius exist as instances.
+func _refresh_stream(force: bool = false) -> void:
+	if player == null:
+		return
+	if not force and player.global_position.distance_to(last_stream_pos) < 40.0:
+		return
+	last_stream_pos = player.global_position
+	for c in world_root.get_children():
+		if String(c.name).begins_with("scatter_"):
+			world_root.remove_child(c)
+			c.queue_free()
+	var visible: Array = streamer.filter(placer.props, player.global_position)
+	PropFactory.build_scatter(world_root, visible)
+
+func _spawn_shrine_enemies(shrine: ShrineTrial) -> void:
+	var roles := ["rusher", "rusher", "tank"]
+	for i in range(shrine.trial_enemies):
+		var body := EnemyBody.new()
+		var ang := float(i) * TAU / float(maxi(1, shrine.trial_enemies))
+		var ex: float = shrine.pos.x + cos(ang) * 6.0
+		var ez: float = shrine.pos.y + sin(ang) * 6.0
+		body.setup(900 + enemies.size(), roles[i % roles.size()], enemy_pool, terrain, player, world_seed + i)
+		body.add_to_group("enemies")
+		world_root.add_child(body)
+		body.global_position = Vector3(ex, terrain.height_at(ex, ez) + 1.2, ez)
+		body.fired.connect(_on_enemy_fired)
+		enemies.append(body)
+
+func _on_enemy_fired(from: Vector3, at: Vector3) -> void:
+	var model := ProjectileModel.new()
+	model.launch(from, at, 26.0)
+	var node := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.9
+	node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.9, 0.4)
+	node.material_override = mat
+	node.position = from
+	world_root.add_child(node)
+	projectiles.append({"model": model, "node": node, "damage": 10.0})
+	sfx.play("arrow")
+
+func _update_projectiles(delta: float) -> void:
+	for i in range(projectiles.size() - 1, -1, -1):
+		var p: Dictionary = projectiles[i]
+		var m = p["model"]
+		var node: MeshInstance3D = p["node"]
+		m.update(delta)
+		if is_instance_valid(node):
+			node.position = m.pos
+		var hit: bool = m.hits(player.global_position, 0.7)
+		if hit:
+			player.receive_hit(float(p["damage"]), (player.global_position - m.pos).normalized())
+		if not m.alive:
+			if is_instance_valid(node):
+				node.queue_free()
+			projectiles.remove_at(i)
+
+func _on_player_died() -> void:
+	deaths += 1
+	sfx.play("death")
+	respawn_timer = 0.0
 
 func _process(delta: float) -> void:
 	if stats_label == null or player == null:
 		return
-	var alive := 0
-	for e in enemies:
-		if is_instance_valid(e) and e.brain and e.brain.alive:
-			alive += 1
-	stats_label.text = "HEALTH %d/%d   STAMINA %d/%d   ENEMIES %d/%d   %s" % [
-		int(player.stats.health), int(PlayerStats.MAX_HEALTH),
-		int(player.stats.stamina), int(PlayerStats.MAX_STAMINA),
-		alive, enemies.size(),
-		"GLIDING" if player.gliding else ("CLIMBING" if player.climbing else ("SPRINT" if player.sprinting else ""))]
+	now_t += delta
+	_update_projectiles(delta)
+	_refresh_stream(false)
+
+	var alive := _alive_enemies()
+	if alive < prev_alive:
+		var lost := prev_alive - alive
+		kills += lost
+		if quest:
+			for i in range(lost):
+				quest.register_kill()
+		for sh in shrines:
+			if sh.state == ShrineTrial.S.ACTIVE:
+				for i in range(lost):
+					sh.register_kill()
+		sfx.play("hit")
+	prev_alive = alive
+
+	# shrines: walking in starts the trial
+	for sh in shrines:
+		if sh.try_activate(player.global_position, now_t):
+			_spawn_shrine_enemies(sh)
+			sfx.play("shrine")
+		if sh.completed() and not sh.get_meta("paid", false):
+			sh.set_meta("paid", true)
+			player.stats.upgrade_stamina(sh.reward_stamina)
+			sfx.play("shrine")
+
+	# quest: accept by walking up, pay out on completion
+	if quest:
+		if quest.state == QuestModel.S.OFFERED and npc_pos.distance_to(player.global_position) < 8.0:
+			quest.accept()
+			sfx.play("quest")
+		elif quest.done() and quest.claim():
+			player.stats.upgrade_health(quest.reward_health)
+			sfx.play("quest")
+
+	var done_shrines := 0
+	for sh in shrines:
+		if sh.completed():
+			done_shrines += 1
+	stats_label.text = "HP %d/%d   STAM %d/%d   ENEMIES %d/%d   KILLS %d   DEATHS %d   SHRINES %d/%d   %s" % [
+		int(player.stats.health), int(player.stats.max_health),
+		int(player.stats.stamina), int(player.stats.max_stamina),
+		alive, enemies.size(), kills, deaths, done_shrines, shrines.size(),
+		quest.progress_text() if quest else ""]
 	if player.dead:
 		respawn_timer += delta
 		if respawn_timer > 2.0:

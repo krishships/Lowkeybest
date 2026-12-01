@@ -11,7 +11,9 @@ field-design talk (triangle sightlines, valley "gravity" hubs, slope biomes,
 Poisson clusters, clear-zone buffers), then enemies with telegraphed attacks and
 an attack-token system, plus stamina-based climbing and gliding.
 
-- 73 headless assertions (30 world + 43 combat), all passing
+- 109 headless assertions (30 world, 43 combat, 36 content), all passing
+- Shrines with trials, an NPC quest, projectile attacks, chunk streaming,
+  generated audio and procedural animation
 - `godot --headless --path triangle-fields --script res://tools/tests/run_tests.gd`
 - Layout preview: [docs/map.png](triangle-fields/docs/map.png)
 - Rules → code map: [docs/RULES.md](triangle-fields/docs/RULES.md)
