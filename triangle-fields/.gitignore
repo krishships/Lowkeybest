@@ -1,0 +1,11 @@
+# Godot
+.godot/
+*.import
+export_presets.cfg
+
+# sandbox / CI scratch
+.tmp-godot-data/
+.tmp-godot-config/
+.tmp-godot-cache/
+logs/
+*.zip
