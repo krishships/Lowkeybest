@@ -5,12 +5,13 @@ Working notes and runnable projects for game development with AI agents.
 ## Projects
 
 ### [triangle-fields](triangle-fields/) — Godot 4.5 open-world generator
-A Breath of the Wild–style world generator that runs headless: noise terrain with
-peaks, ridges and valleys, then placement rules taken from Nintendo's CEDEC 2017
-field-design talk — triangle sightlines, valley "gravity" hubs, slope biomes,
-Poisson clusters and clear-zone buffers.
+A Breath of the Wild–style open world that runs headless: noise terrain with
+peaks, ridges and valleys, placement rules from Nintendo's CEDEC 2017
+field-design talk (triangle sightlines, valley "gravity" hubs, slope biomes,
+Poisson clusters, clear-zone buffers), then enemies with telegraphed attacks and
+an attack-token system, plus stamina-based climbing and gliding.
 
-- 30 headless rule assertions, all passing
+- 73 headless assertions (30 world + 43 combat), all passing
 - `godot --headless --path triangle-fields --script res://tools/tests/run_tests.gd`
 - Layout preview: [docs/map.png](triangle-fields/docs/map.png)
 - Rules → code map: [docs/RULES.md](triangle-fields/docs/RULES.md)
