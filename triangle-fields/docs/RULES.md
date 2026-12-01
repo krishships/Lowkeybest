@@ -233,3 +233,37 @@ chunk set, and the selection is deterministic.
   telegraph ring.
 
 Asserted: all seven files exist on disk and import as playable resources.
+
+---
+
+# Round 5: art and audio
+
+## 21. Generated textures
+
+`tools/gen_textures.py` writes eleven 256×256 PNGs using FFT-filtered noise,
+which is periodic by construction, so every texture tiles without a seam. Props
+choose a texture by kind; the terrain multiplies a neutral detail map under its
+vertex colours so biome colour survives.
+
+Asserted: every texture exists and imports, and one loads as a `Texture2D`.
+
+## 22. Jointed rig with clips
+
+`src/art/rig.gd` builds eight joints (hips, spine, head, two arms, two legs,
+weapon) carrying seven meshes, and exposes six clips. The clip is chosen from
+game state, never blended: brain `WINDUP` → `windup`, `ATTACK` → `attack`, moving
+→ `walk`/`run`, dead → `death`.
+
+Asserted: all eight joints exist, geometry is attached, the walk clip swings the
+legs, the attack clip raises the arm above −0.3 rad and brings it back past
++0.3 rad, the windup raises both arms, and death tips the body past 0.2 rad.
+
+## 23. Music that follows the fight
+
+Three generated loops. `Music.decide_mode()` is a pure function so the rule is
+testable: an active shrine wins, then any engaged enemy within 26 m, otherwise
+exploration. Switching crossfades over 1.4 s; nothing is cut mid-bar.
+
+Asserted: all three tracks exist, the manager loads them, each stream is set to
+`LOOP_FORWARD` with a non-zero loop end, tracks run longer than 20 s, and the
+mode rule returns explore / combat / shrine for the three cases.

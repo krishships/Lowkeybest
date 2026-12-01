@@ -30,6 +30,7 @@ var climbing := false
 var gliding := false
 var sprinting := false
 var dead := false
+var rig: Rig
 var _spawn := Vector3.ZERO
 
 func _ready() -> void:
@@ -41,6 +42,10 @@ func _ready() -> void:
 	shape.shape = cap
 	shape.position.y = 0.9
 	add_child(shape)
+
+	rig = Rig.new()
+	rig.build(Color(0.42, 0.60, 0.92), 1.0)
+	add_child(rig)
 
 	camera = Camera3D.new()
 	camera.fov = 72.0
@@ -164,6 +169,23 @@ func _physics_process(delta: float) -> void:
 
 	if global_position.y < -20.0:
 		teleport_to(_spawn)
+
+	if rig:
+		if dead:
+			rig.play("death")
+		elif swinging:
+			rig.play("attack")
+		elif climbing:
+			rig.play("walk")
+		else:
+			var planar := Vector2(velocity.x, velocity.z).length()
+			if planar > 10.0:
+				rig.play("run")
+			elif planar > 1.0:
+				rig.play("walk")
+			else:
+				rig.play("idle")
+		rig.rotation.y = yaw + PI
 
 	if camera:
 		var cam_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)

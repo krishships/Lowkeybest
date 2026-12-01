@@ -12,6 +12,7 @@ var brain
 var terrain: TerrainGen
 var player: CharacterBody3D
 var mesh_node: MeshInstance3D
+var rig: Rig
 var telegraph: MeshInstance3D
 var gravity := 24.0
 
@@ -29,17 +30,11 @@ func setup(p_id: int, p_arch: String, p_pool, p_terrain: TerrainGen, p_player: C
 	shape.position.y = 0.85
 	add_child(shape)
 
-	mesh_node = MeshInstance3D.new()
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.45
-	body_mesh.height = 1.7
-	mesh_node.mesh = body_mesh
-	var mat := StandardMaterial3D.new()
 	var col: Color = brain.p["color"]
-	mat.albedo_color = col
-	mesh_node.material_override = mat
-	mesh_node.position.y = 0.85
-	add_child(mesh_node)
+	rig = Rig.new()
+	var body_scale := 1.3 if brain.archetype == "tank" else (0.9 if brain.archetype == "sniper" else 1.0)
+	rig.build(col, body_scale)
+	add_child(rig)
 
 	# the telegraph: a bright ring that appears during windup, never before damage
 	telegraph = MeshInstance3D.new()
@@ -60,14 +55,10 @@ func _physics_process(delta: float) -> void:
 	if brain == null:
 		return
 	if not brain.alive:
-		# death: tip over and sink instead of blinking out
 		if telegraph:
 			telegraph.visible = false
-		if mesh_node and mesh_node.visible:
-			mesh_node.rotation.z = lerpf(mesh_node.rotation.z, PI * 0.5, delta * 6.0)
-			mesh_node.position.y = maxf(0.2, mesh_node.position.y - delta * 0.8)
-			if mesh_node.position.y <= 0.25:
-				mesh_node.visible = false
+		if rig:
+			rig.play("death")
 		return
 
 	var self_pos := global_position
@@ -112,14 +103,22 @@ func _physics_process(delta: float) -> void:
 	if terrain and global_position.y < terrain.height_at(global_position.x, global_position.z) - 3.0:
 		global_position.y = terrain.height_at(global_position.x, global_position.z) + 1.0
 
-	if mesh_node and brain.alive:
-		mesh_node.position.y = 0.85 + sin(Time.get_ticks_msec() * 0.004 + float(brain.id)) * 0.05
-		if brain.state == BRAIN.S.WINDUP:
-			mesh_node.position.y += 0.12 * clampf(brain.state_time / maxf(float(brain.p["windup"]), 0.01), 0.0, 1.0)
-	if mesh_node and brain.facing.length() > 0.1:
-		var look := Vector3(brain.facing.x, 0.0, brain.facing.z)
-		if look.length() > 0.01:
-			mesh_node.rotation.y = atan2(look.x, look.z)
+	if rig and brain.alive:
+		var st: int = brain.state
+		if st == BRAIN.S.WINDUP:
+			rig.play("windup")
+		elif st == BRAIN.S.ATTACK:
+			rig.play("attack")
+		else:
+			var planar := Vector2(velocity.x, velocity.z).length()
+			if planar > 4.5:
+				rig.play("run")
+			elif planar > 0.5:
+				rig.play("walk")
+			else:
+				rig.play("idle")
+	if brain.facing.length() > 0.1:
+		rotation.y = atan2(brain.facing.x, brain.facing.z)
 
 	if telegraph:
 		telegraph.visible = brain.state == BRAIN.S.WINDUP

@@ -25,6 +25,9 @@ func _run() -> void:
 	_test_streaming()
 	_test_audio()
 	_test_upgrades()
+	_test_textures()
+	_test_music()
+	_test_rig()
 
 	var out := {"failures": failures, "tests": results}
 	DirAccess.make_dir_recursive_absolute("res://logs")
@@ -156,3 +159,83 @@ func _test_upgrades() -> void:
 	st2.tick(2.0, 0.0)
 	check("regeneration uses the upgraded maximum", st2.stamina > 0.0 and st2.stamina <= st2.max_stamina,
 		"%.1f" % st2.stamina)
+
+
+func _test_textures() -> void:
+	var names := ["grass", "dirt", "rock", "cliff", "snow", "bark", "leaf", "cloth", "metal", "water", "detail"]
+	var ok := true
+	var detail := ""
+	for n in names:
+		var path := "res://assets/textures/%s.png" % n
+		if not FileAccess.file_exists(path) or not ResourceLoader.exists(path):
+			ok = false
+			detail = path
+			break
+	check("all generated textures exist and import", ok, detail)
+	var t: Texture2D = load("res://assets/textures/grass.png")
+	check("a texture loads as a Texture2D", t != null and t.get_width() > 0,
+		"%dx%d" % [t.get_width() if t else 0, t.get_height() if t else 0])
+
+func _test_music() -> void:
+	for n in Music.TRACKS:
+		var path := "res://assets/music/%s.wav" % n
+		check("music track exists: %s" % n, FileAccess.file_exists(path), path)
+
+	var m := Music.new()
+	m._ready()
+	check("music manager loads all three tracks", m.streams.size() == 3, "%d loaded" % m.streams.size())
+	var s = m.streams.get("explore")
+	if s is AudioStreamWAV:
+		check("music loops instead of stopping", s.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+			"loop_mode %d, end %d" % [s.loop_mode, s.loop_end])
+		check("music is longer than 20 s", s.get_length() > 20.0, "%.1f s" % s.get_length())
+	else:
+		check("music loads as an AudioStreamWAV", false, "wrong type")
+
+	check("no enemies means explore music", Music.decide_mode(0, false) == "explore", "")
+	check("engaged enemies means combat music", Music.decide_mode(3, false) == "combat", "")
+	check("an active shrine takes priority", Music.decide_mode(3, true) == "shrine", "")
+	m.free()
+
+func _test_rig() -> void:
+	var r := Rig.new()
+	r.build(Color(0.5, 0.6, 0.9), 1.0)
+	check("rig builds every joint", r.joints.size() == 8, str(r.joints.keys()))
+	check("rig joints carry visible geometry", _count_meshes(r) >= 7, "%d meshes" % _count_meshes(r))
+
+	r.play("walk")
+	r._process(0.05)
+	var a: float = r.joints["leg_l"].rotation.x
+	r._process(0.12)
+	var b: float = r.joints["leg_l"].rotation.x
+	check("walk clip swings the legs", absf(a - b) > 0.02, "%.2f -> %.2f" % [a, b])
+
+	r.play("attack")
+	r._process(0.05)
+	var raised: float = r.joints["arm_r"].rotation.x
+	r._process(0.30)
+	var down: float = r.joints["arm_r"].rotation.x
+	check("attack clip raises then swings the arm", raised < -0.3 and down > 0.3,
+		"%.2f -> %.2f" % [raised, down])
+
+	r.play("windup")
+	r._process(0.4)
+	check("windup clip raises both arms",
+		r.joints["arm_l"].rotation.x < -0.3 and r.joints["arm_r"].rotation.x < -0.3,
+		"%.2f / %.2f" % [r.joints["arm_l"].rotation.x, r.joints["arm_r"].rotation.x])
+
+	r.play("death")
+	r._process(0.3)
+	check("death clip tips the body over", r.rotation.z > 0.2, "%.2f rad" % r.rotation.z)
+
+	check("clip switching is tracked", r.is_playing("death"), r.clip)
+	r.free()
+
+
+func _count_meshes(node: Node) -> int:
+	var n := 0
+	if node is MeshInstance3D:
+		n += 1
+	for c in node.get_children():
+		n += _count_meshes(c)
+	return n

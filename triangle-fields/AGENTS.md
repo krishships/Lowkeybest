@@ -18,7 +18,9 @@ godot --headless --path . --script res://tools/tests/run_systems_tests.gd # shri
 godot --headless --path . --quit-after 90                            # scene boots clean
 godot --headless --path . --script res://tools/export_map.gd         # world -> JSON
 python3 tools/render_map.py logs/world.json docs/map.png             # JSON -> PNG
-python3 tools/gen_audio.py                                           # regenerate the WAVs
+python3 tools/gen_audio.py                                           # SFX WAVs
+python3 tools/gen_textures.py                                        # tiling textures
+python3 tools/gen_music.py                                           # music loops
 ```
 
 `run_tests.gd` exits non-zero on failure and writes `logs/test.json`.

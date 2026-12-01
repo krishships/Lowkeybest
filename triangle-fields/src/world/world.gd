@@ -29,6 +29,7 @@ var kills := 0
 var deaths := 0
 var npc_pos := Vector3.ZERO
 var now_t := 0.0
+var music: Music
 var gen_ms := 0
 
 func _ready() -> void:
@@ -43,6 +44,8 @@ func _ready() -> void:
 
 	sfx = Sfx.new()
 	add_child(sfx)
+	music = Music.new()
+	add_child(music)
 	player.attacked.connect(func(): sfx.play("swing"))
 	player.hurt.connect(func(): sfx.play("hurt"))
 	player.died.connect(_on_player_died)
@@ -295,6 +298,24 @@ func _process(delta: float) -> void:
 			player.stats.upgrade_health(quest.reward_health)
 			sfx.play("quest")
 
+	# music follows the fight, not the frame rate
+	var engaged := 0
+	for e in enemies:
+		if not is_instance_valid(e) or e.brain == null or not e.brain.alive:
+			continue
+		if Vector2(e.global_position.x - player.global_position.x,
+				e.global_position.z - player.global_position.z).length() > 26.0:
+			continue
+		var st: int = e.brain.state
+		if st == EnemyBrain.S.PURSUE or st == EnemyBrain.S.WINDUP or st == EnemyBrain.S.ATTACK or st == EnemyBrain.S.CIRCLE:
+			engaged += 1
+	var shrine_active := false
+	for sh in shrines:
+		if sh.state == ShrineTrial.S.ACTIVE:
+			shrine_active = true
+	if music:
+		music.set_mode(Music.decide_mode(engaged, shrine_active))
+
 	var done_shrines := 0
 	for sh in shrines:
 		if sh.completed():
@@ -360,6 +381,8 @@ func _build_terrain_mesh() -> void:
 	var mesh := st.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	if ResourceLoader.exists("res://assets/textures/detail.png"):
+		mat.albedo_texture = load("res://assets/textures/detail.png")
 	mat.roughness = 1.0
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -392,6 +415,7 @@ func _tri(st: SurfaceTool, a: int, b: int, c: int, half: float) -> void:
 		var v := _vert(p, half)
 		st.set_color(_color_at(p))
 		st.set_normal(n)
+		st.set_uv(Vector2(v.x, v.z) / 8.0)
 		st.add_vertex(v)
 
 func _vert(i: int, half: float) -> Vector3:

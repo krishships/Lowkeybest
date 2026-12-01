@@ -26,9 +26,32 @@ const COLORS := {
 	"ridge_outcrop": Color(0.33, 0.32, 0.35),
 }
 
-static func _mat(c: Color) -> StandardMaterial3D:
+const TEXTURES := {
+	"tree": "bark", "log": "bark",
+	"bush": "leaf", "scrub": "leaf", "fern": "leaf",
+	"grass": "grass",
+	"rock": "rock", "boulder": "rock", "ledge": "rock", "korok_rock": "rock",
+	"cliff_rock": "cliff", "ruin": "rock",
+	"mushroom": "cloth",
+}
+
+static var _tex_cache := {}
+
+static func _tex(name: String) -> Texture2D:
+	if _tex_cache.has(name):
+		return _tex_cache[name]
+	var path := "res://assets/textures/%s.png" % name
+	var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_tex_cache[name] = t
+	return t
+
+static func _mat(c: Color, tex_name: String = "") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
+	var t := _tex(tex_name)
+	if t != null:
+		m.albedo_texture = t
+		m.uv1_scale = Vector3(2, 2, 2)
 	m.roughness = 0.95
 	return m
 
@@ -141,10 +164,35 @@ static func build_scatter(parent: Node3D, props: Array) -> Dictionary:
 
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _mat(COLORS.get(k, Color(0.5, 0.5, 0.5)))
+		mmi.material_override = _mat(COLORS.get(k, Color(0.5, 0.5, 0.5)), TEXTURES.get(k, ""))
 		mmi.name = "scatter_" + k
 		parent.add_child(mmi)
 		counts[k] = list.size()
+
+		# trees get a leaf canopy as a second instanced mesh
+		if k == "tree":
+			var canopy := MultiMesh.new()
+			canopy.transform_format = MultiMesh.TRANSFORM_3D
+			var sphere := SphereMesh.new()
+			sphere.radius = 1.7
+			sphere.height = 2.6
+			sphere.radial_segments = 8
+			sphere.rings = 5
+			canopy.mesh = sphere
+			canopy.instance_count = list.size()
+			var ci := 0
+			for p in list:
+				var pos: Vector3 = p["pos"]
+				var nrm: Vector3 = p["normal"]
+				var sc: float = p["scale"]
+				canopy.set_instance_transform(ci,
+					Transform3D(Basis().scaled(Vector3(sc, sc * 0.85, sc)), pos + nrm * 3.1 * sc))
+				ci += 1
+			var cmi := MultiMeshInstance3D.new()
+			cmi.multimesh = canopy
+			cmi.material_override = _mat(Color(0.26, 0.46, 0.22), "leaf")
+			cmi.name = "scatter_tree_canopy"
+			parent.add_child(cmi)
 	return counts
 
 ## Hero props: shrines, towers, camps, landmark monoliths.
